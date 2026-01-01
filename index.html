@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Railway Surfer: Modern Sky</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+        }
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background: #7dd3fc; 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            touch-action: none; 
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        
+        #ui {
+            position: absolute;
+            top: calc(15px + var(--safe-top)); 
+            left: 15px; 
+            right: 15px;
+            pointer-events: none; 
+            z-index: 10;
+        }
+        
+        #overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.7);
+            backdrop-filter: blur(12px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            transition: opacity 0.4s ease;
+            padding: 20px;
+        }
+        #overlay.hidden { opacity: 0; pointer-events: none; }
+        
+        .modern-card {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 2rem;
+            border-radius: 2rem;
+            text-align: center;
+            box-shadow: 0 40px 80px -15px rgba(0, 0, 0, 0.5);
+            width: 100%;
+            max-width: 400px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .char-select-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin: 1.5rem 0;
+        }
+
+        .char-card {
+            background: #f8fafc;
+            padding: 1rem;
+            border-radius: 1.5rem;
+            border: 3px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            pointer-events: auto;
+        }
+
+        .char-card.selected {
+            border-color: #2563eb;
+            background: #eff6ff;
+            transform: translateY(-4px);
+        }
+
+        .char-icon {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            margin: 0 auto 0.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            background: white;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .btn-sky {
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #fff;
+            width: 100%;
+            padding: 1rem;
+            border-radius: 1rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            cursor: pointer;
+            pointer-events: auto;
+            box-shadow: 0 10px 20px rgba(37, 99, 235, 0.3);
+        }
+        
+        .power-hud {
+            position: fixed;
+            bottom: calc(20px + var(--safe-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 15;
+            width: 200px;
+        }
+        
+        .glass-bar {
+            height: 8px;
+            background: rgba(15, 23, 42, 0.3);
+            border-radius: 100px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            display: none;
+            backdrop-filter: blur(4px);
+        }
+        
+        .score-box {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px 16px;
+            border-radius: 16px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            min-width: 100px;
+        }
+        
+        /* Mobile Specific Tweak: Adjust labels for small screens */
+        @media (max-width: 480px) {
+            .score-box { padding: 8px 12px; }
+            #score-val, #coin-val { font-size: 1.5rem; }
+            h1 { font-size: 2.5rem !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui">
+    <div class="flex justify-between items-start">
+        <div class="score-box">
+            <div class="text-[8px] uppercase tracking-widest text-slate-500 font-extrabold">Distance</div>
+            <div id="score-val" class="text-3xl font-black text-slate-900 tracking-tighter italic leading-none">0</div>
+        </div>
+        <div class="score-box text-right">
+            <div class="text-[8px] uppercase tracking-widest text-blue-500 font-extrabold">Gems</div>
+            <div id="coin-val" class="text-3xl font-black text-amber-500 tracking-tighter italic leading-none">0</div>
+        </div>
+    </div>
+</div>
+
+<div class="power-hud">
+    <div id="magnet-bar" class="glass-bar"><div id="magnet-fill" class="h-full bg-blue-500"></div></div>
+    <div id="board-bar" class="glass-bar"><div id="board-fill" class="h-full bg-amber-400"></div></div>
+</div>
+
+<div id="overlay">
+    <div class="modern-card">
+        <h1 class="text-4xl font-black text-slate-900 mb-1 italic tracking-tighter">SKY<span class="text-blue-600">RAIL</span></h1>
+        <p class="text-slate-500 font-bold tracking-widest uppercase text-[9px] mb-4">Responsive Runner Protocol</p>
+        
+        <div class="char-select-container">
+            <div id="btn-boy" class="char-card selected" onclick="selectChar('boy')">
+                <div class="char-icon">👦</div>
+                <div class="font-black text-[10px] uppercase tracking-tighter text-slate-800">Runner Boy</div>
+            </div>
+            <div id="btn-girl" class="char-card" onclick="selectChar('girl')">
+                <div class="char-icon">👧</div>
+                <div class="font-black text-[10px] uppercase tracking-tighter text-slate-800">Runner Girl</div>
+            </div>
+        </div>
+
+        <div id="start-btn" class="btn-sky">Tap to Start</div>
+        
+        <div class="mt-6 flex justify-around text-[10px] text-slate-400 font-bold uppercase tracking-widest">
+            <div class="flex flex-col items-center gap-1">
+                <span class="text-slate-800 text-lg">↔️</span>
+                <span>Swipe</span>
+            </div>
+            <div class="flex flex-col items-center gap-1">
+                <span class="text-slate-800 text-lg">⬆️</span>
+                <span>Jump</span>
+            </div>
+            <div class="flex flex-col items-center gap-1">
+                <span class="text-slate-800 text-lg">⬇️</span>
+                <span>Roll</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let scene, camera, renderer, player, tracksGroup;
+    let obstacles = [], coins = [], gameActive = false, worldStep = 0;
+    let score = 0, coinCount = 0, currentLane = 0, targetX = 0, gameSpeed = 1.3;
+    let selectedGender = 'boy';
+    
+    let magnetTime = 0, boardTime = 0;
+    const LANE_WIDTH = 4.8;
+    let isJumping = false, jumpVel = 0;
+    let isRolling = false, rollTime = 0;
+
+    let lLeg, rLeg, lArm, rArm, torso, head, hair;
+    let auraTrail = [];
+    let hoverboard;
+
+    function selectChar(gender) {
+        selectedGender = gender;
+        document.getElementById('btn-boy').classList.toggle('selected', gender === 'boy');
+        document.getElementById('btn-girl').classList.toggle('selected', gender === 'girl');
+        buildCharacter();
+    }
+
+    function buildCharacter() {
+        if (player) scene.remove(player);
+        player = new THREE.Group();
+        
+        const pantsMat = new THREE.MeshPhongMaterial({ color: selectedGender === 'boy' ? 0x1e293b : 0x4c1d95 });
+        const shirtMat = new THREE.MeshPhongMaterial({ color: selectedGender === 'boy' ? 0x3b82f6 : 0xec4899 });
+        const skinMat = new THREE.MeshPhongMaterial({ color: 0xffdbac });
+        const hairMat = new THREE.MeshPhongMaterial({ color: selectedGender === 'boy' ? 0x451a03 : 0x78350f });
+
+        torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.2, 0.6), shirtMat);
+        torso.position.y = 2.0;
+        player.add(torso);
+
+        head = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.65, 0.6), skinMat);
+        head.position.y = 3.0;
+        player.add(head);
+
+        if (selectedGender === 'boy') {
+            hair = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.2, 0.65), hairMat);
+            hair.position.y = 3.35;
+        } else {
+            hair = new THREE.Group();
+            const topHair = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 0.65), hairMat);
+            topHair.position.y = 3.3;
+            const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 0.2), hairMat);
+            backHair.position.set(0, 2.9, 0.35);
+            hair.add(topHair, backHair);
+        }
+        player.add(hair);
+
+        const limb = new THREE.BoxGeometry(0.35, 1.0, 0.35);
+        lLeg = new THREE.Mesh(limb, pantsMat); lLeg.position.set(-0.25, 1, 0);
+        rLeg = new THREE.Mesh(limb, pantsMat); rLeg.position.set(0.25, 1, 0);
+        lArm = new THREE.Mesh(limb, skinMat); lArm.position.set(-0.65, 2, 0);
+        rArm = new THREE.Mesh(limb, skinMat); rArm.position.set(0.65, 2, 0);
+        
+        const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), shirtMat);
+        const lSleeve = sleeve.clone(); lSleeve.position.set(-0.65, 2.4, 0);
+        const rSleeve = sleeve.clone(); rSleeve.position.set(0.65, 2.4, 0);
+        
+        player.add(lLeg, rLeg, lArm, rArm, lSleeve, rSleeve);
+
+        const hbGeo = new THREE.BoxGeometry(2.5, 0.25, 4.5);
+        hoverboard = new THREE.Mesh(hbGeo, new THREE.MeshStandardMaterial({ 
+            color: selectedGender === 'boy' ? 0x3b82f6 : 0xf472b6, 
+            emissive: selectedGender === 'boy' ? 0x3b82f6 : 0xf472b6, 
+            emissiveIntensity: 0.8,
+            metalness: 0.9,
+            roughness: 0.1
+        }));
+        hoverboard.position.y = 0.5;
+        hoverboard.visible = false;
+        player.add(hoverboard);
+
+        scene.add(player);
+    }
+
+    function init() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x7dd3fc); 
+        scene.fog = new THREE.Fog(0x7dd3fc, 40, 220);
+
+        camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 11, 18);
+        camera.lookAt(0, 3, -5);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Cap pixel ratio for performance
+        document.body.appendChild(renderer.domElement);
+
+        buildCharacter();
+
+        tracksGroup = new THREE.Group();
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(16, 1000), new THREE.MeshPhongMaterial({color: 0x475569}));
+        road.rotation.x = -Math.PI/2;
+        tracksGroup.add(road);
+
+        const grassL = new THREE.Mesh(new THREE.PlaneGeometry(60, 1000), new THREE.MeshPhongMaterial({color: 0x22c55e}));
+        grassL.rotation.x = -Math.PI/2;
+        grassL.position.set(-38, -0.05, 0);
+        tracksGroup.add(grassL);
+
+        const grassR = grassL.clone();
+        grassR.position.set(38, -0.05, 0);
+        tracksGroup.add(grassR);
+
+        for(let i = -1; i <= 1; i++) {
+            const lx = i * LANE_WIDTH;
+            for(let j=0; j<40; j++) {
+                const marker = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 10), new THREE.MeshBasicMaterial({color: 0x94a3b8}));
+                marker.rotation.x = -Math.PI/2;
+                marker.position.set(lx, 0.05, -j * 30);
+                tracksGroup.add(marker);
+            }
+        }
+        scene.add(tracksGroup);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+        const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+        sun.position.set(10, 20, 10);
+        scene.add(sun);
+
+        setupControls();
+        animate();
+    }
+
+    function createAura() {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.5, 0.2), new THREE.MeshBasicMaterial({ 
+            color: selectedGender === 'boy' ? 0x3b82f6 : 0xec4899, 
+            transparent: true, 
+            opacity: 0.2 
+        }));
+        p.position.copy(player.position);
+        p.position.y += 1.5;
+        scene.add(p);
+        auraTrail.push({mesh: p, life: 1.0});
+    }
+
+    function spawnCoin() {
+        const lane = (Math.floor(Math.random()*3)-1) * LANE_WIDTH;
+        const c = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.12, 12, 24), new THREE.MeshStandardMaterial({
+            color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 1.5
+        }));
+        c.position.set(lane, 2, -180);
+        c.isCoin = true;
+        scene.add(c);
+        coins.push(c);
+    }
+
+    function spawnPower() {
+        const type = Math.random() > 0.5 ? 'magnet' : 'board';
+        const color = type === 'magnet' ? 0x3b82f6 : 0xf59e0b;
+        const lane = (Math.floor(Math.random()*3)-1) * LANE_WIDTH;
+        const p = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshStandardMaterial({
+            color: color, emissive: color, emissiveIntensity: 1.5, metalness: 0.8
+        }));
+        p.position.set(lane, 2.5, -180);
+        p.pType = type;
+        scene.add(p);
+        coins.push(p);
+    }
+
+    function spawnObstacle() {
+        const lane = (Math.floor(Math.random()*3)-1) * LANE_WIDTH;
+        const rand = Math.random();
+        let mesh;
+        
+        if(rand > 0.6) {
+            mesh = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.BoxGeometry(4.2, 5, 25), new THREE.MeshStandardMaterial({color: 0x334155, metalness: 0.8}));
+            const windshield = new THREE.Mesh(new THREE.BoxGeometry(4.3, 1.5, 0.5), new THREE.MeshBasicMaterial({color: 0x0ea5e9}));
+            windshield.position.set(0, 1.5, -12.5);
+            mesh.add(body, windshield);
+            mesh.position.y = 2.5;
+            mesh.height = 5;
+        } else if(rand > 0.3) {
+            mesh = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 4), new THREE.MeshStandardMaterial({color: 0x1d4ed8, metalness: 0.5}));
+            mesh.position.y = 1.5;
+            mesh.height = 3;
+        } else {
+            mesh = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.8, 0.8), new THREE.MeshStandardMaterial({color: 0xeab308}));
+            mesh.position.y = 0.9;
+            mesh.height = 1.8;
+        }
+        mesh.position.x = lane;
+        mesh.position.z = -200;
+        scene.add(mesh);
+        obstacles.push(mesh);
+    }
+
+    function update() {
+        if (!gameActive) return;
+
+        score += gameSpeed * 0.5;
+        document.getElementById('score-val').innerText = Math.floor(score);
+        gameSpeed += 0.0003;
+
+        const t = Date.now() * 0.015;
+        
+        if (isRolling) {
+            player.rotation.x -= 0.3;
+            rollTime--;
+            if (rollTime <= 0) {
+                isRolling = false;
+                player.rotation.x = 0;
+                player.scale.set(1, 1, 1);
+            }
+        } else if (!isJumping) {
+            lLeg.rotation.x = Math.sin(t) * 1.2;
+            rLeg.rotation.x = -Math.sin(t) * 1.2;
+            lArm.rotation.x = -Math.sin(t) * 1.2;
+            rArm.rotation.x = Math.sin(t) * 1.2;
+            player.position.y = Math.abs(Math.sin(t)) * 0.4;
+        }
+
+        if (hoverboard.visible) {
+            hoverboard.position.y = 0.5 + Math.sin(t * 0.5) * 0.2;
+            hoverboard.rotation.z = Math.sin(t * 0.3) * 0.1;
+        }
+
+        if(worldStep % 3 === 0) createAura();
+        for(let i=auraTrail.length-1; i>=0; i--) {
+            auraTrail[i].life -= 0.08;
+            auraTrail[i].mesh.material.opacity = auraTrail[i].life * 0.3;
+            if(auraTrail[i].life <= 0) { scene.remove(auraTrail[i].mesh); auraTrail.splice(i, 1); }
+        }
+
+        player.position.x += (targetX - player.position.x) * 0.25;
+        if(isJumping) {
+            jumpVel -= 0.028;
+            player.position.y += jumpVel;
+            if(player.position.y <= 0) { player.position.y = 0; isJumping = false; }
+        }
+
+        camera.position.x += (player.position.x * 0.4 - camera.position.x) * 0.05;
+
+        tracksGroup.position.z += gameSpeed;
+        if(tracksGroup.position.z > 60) tracksGroup.position.z = 0;
+
+        if(magnetTime > 0) {
+            magnetTime--;
+            document.getElementById('magnet-fill').style.width = (magnetTime / 600 * 100) + "%";
+            if(magnetTime === 0) document.getElementById('magnet-bar').style.display = 'none';
+        }
+        if(boardTime > 0) {
+            boardTime--;
+            document.getElementById('board-fill').style.width = (boardTime / 1000 * 100) + "%";
+            if(boardTime === 0) { document.getElementById('board-bar').style.display = 'none'; hoverboard.visible = false; }
+        }
+
+        for(let i=coins.length-1; i>=0; i--) {
+            let c = coins[i];
+            c.position.z += gameSpeed;
+            if(c.isCoin) {
+                c.rotation.y += 0.1;
+                if(magnetTime > 0 && c.position.z > -80) {
+                    c.position.lerp(new THREE.Vector3(player.position.x, 2, 0), 0.3);
+                }
+            } else {
+                c.rotation.y += 0.05;
+            }
+
+            if(player.position.distanceTo(c.position) < 3.0) {
+                if(c.pType === 'magnet') { magnetTime = 600; document.getElementById('magnet-bar').style.display = 'block'; }
+                else if(c.pType === 'board') { boardTime = 1000; hoverboard.visible = true; document.getElementById('board-bar').style.display = 'block'; }
+                else { coinCount++; document.getElementById('coin-val').innerText = coinCount; }
+                scene.remove(c); coins.splice(i, 1);
+            } else if(c.position.z > 30) { scene.remove(c); coins.splice(i, 1); }
+        }
+
+        for(let i=obstacles.length-1; i>=0; i--) {
+            const obs = obstacles[i];
+            obs.position.z += gameSpeed;
+            
+            const dx = Math.abs(player.position.x - obs.position.x);
+            const dz = Math.abs(player.position.z - obs.position.z);
+            
+            if(dx < 2.3 && dz < 2.5) {
+                if(boardTime > 0) {
+                    boardTime = 0; hoverboard.visible = false;
+                    document.getElementById('board-bar').style.display = 'none';
+                    scene.remove(obs); obstacles.splice(i, 1);
+                    continue;
+                }
+                const playerFootHeight = player.position.y;
+                const obstacleTop = obs.height;
+                if (playerFootHeight < (obstacleTop - 0.2)) gameOver();
+            } else if(obs.position.z > 40) { scene.remove(obs); obstacles.splice(i, 1); }
+        }
+
+        worldStep++;
+        if(worldStep % 25 === 0) spawnCoin();
+        if(worldStep % 50 === 0) spawnObstacle();
+        if(worldStep % 400 === 0) spawnPower();
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        update();
+        renderer.render(scene, camera);
+    }
+
+    function gameOver() {
+        gameActive = false;
+        document.getElementById('overlay').classList.remove('hidden');
+    }
+
+    function reset() {
+        score = 0; coinCount = 0; gameSpeed = 1.3; worldStep = 0;
+        obstacles.forEach(o => scene.remove(o)); obstacles = [];
+        coins.forEach(c => scene.remove(c)); coins = [];
+        buildCharacter();
+        player.position.set(0,0,0); 
+        player.rotation.set(0,0,0);
+        player.scale.set(1,1,1);
+        targetX = 0; currentLane = 0;
+        magnetTime = 0; boardTime = 0; hoverboard.visible = false;
+        isRolling = false; rollTime = 0;
+        document.getElementById('coin-val').innerText = "0";
+        document.getElementById('magnet-bar').style.display = 'none';
+        document.getElementById('board-bar').style.display = 'none';
+        gameActive = true;
+        document.getElementById('overlay').classList.add('hidden');
+    }
+
+    function setupControls() {
+        const move = (dir) => {
+            if(!gameActive) return;
+            if(dir === 'L') currentLane = Math.max(-1, currentLane - 1);
+            if(dir === 'R') currentLane = Math.min(1, currentLane + 1);
+            if(dir === 'J' && !isJumping) { 
+                isJumping = true; jumpVel = 0.55; 
+                if(isRolling) { isRolling = false; player.scale.set(1,1,1); player.rotation.x = 0; }
+            }
+            if(dir === 'D' && !isRolling) {
+                isRolling = true; rollTime = 40;
+                player.scale.set(1, 0.5, 1);
+                if(isJumping) jumpVel = -0.5;
+            }
+            targetX = currentLane * LANE_WIDTH;
+        };
+
+        window.onkeydown = (e) => {
+            if(e.key === 'ArrowLeft') move('L');
+            if(e.key === 'ArrowRight') move('R');
+            if(e.key === 'ArrowUp') move('J');
+            if(e.key === 'ArrowDown') move('D');
+            if(e.key === ' ') move('J');
+        };
+
+        let tsX, tsY;
+        let swipeHandled = false;
+        window.addEventListener('touchstart', (e) => {
+            tsX = e.touches[0].clientX;
+            tsY = e.touches[0].clientY;
+            swipeHandled = false;
+        }, { passive: true });
+
+        window.addEventListener('touchmove', (e) => {
+            if (swipeHandled) return;
+            let dx = e.touches[0].clientX - tsX;
+            let dy = e.touches[0].clientY - tsY;
+            if (Math.abs(dx) > 30 || Math.abs(dy) > 30) {
+                if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'R' : 'L');
+                else move(dy > 0 ? 'D' : 'J');
+                swipeHandled = true;
+            }
+        }, { passive: true });
+
+        document.getElementById('start-btn').onclick = reset;
+    }
+
+    window.onresize = () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    };
+
+    window.onload = init;
+</script>
+</body>
+</html>
